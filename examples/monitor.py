@@ -6,6 +6,8 @@ import sys
 import threading
 import time
 
+from prometheus_client import start_http_server, Gauge
+
 import ltr559
 import RPi.GPIO as GPIO
 import ST7735
@@ -991,6 +993,46 @@ class Config:
         self.set("general", settings)
 
 
+class RemoteMonitoring:
+    raw_moisture_guage = Gauge(
+        "growhat_moisture_raw", 
+        "Soil moisture level, raw, PPS", 
+        [ "channel" ])
+    dry_point_guage = Gauge(
+        'growhat_moisture_dry_point',
+        "The configured 'dry' moisture level, PPS",
+        [ "channel" ])
+    wet_point_guage = Gauge(
+        "growhat_moisture_wet_point",
+        "The configured 'dry' moisture level, PPS",
+        [ "channel" ])
+    water_level_guage = Gauge(
+        "grow_hat_moisture_water_level",
+        "The configured 'water' moisture level, PPS. I.e. the level at which watering will occur",
+        [ "channel" ])
+
+    @staticmethod
+    def raw_meter_reader(meter):
+        return lambda: float(meter.moisture)
+
+    @classmethod
+    def add_channel(cls, channel: Channel):
+        cls.raw_moisture_guage.labels(
+            channel=str(channel.channel)).set_function(
+                RemoteMonitoring.raw_meter_reader(channel.sensor))
+        # We don't re-read these after startup, so just set them
+        cls.dry_point_guage.labels(
+            channel=str(channel.channel)).set(float(channel.dry_point))
+        cls.wet_point_guage.labels(
+            channel=str(channel.channel)).set(float(channel.wet_point))
+        cls.water_level_guage.labels(
+            channel=str(channel.channel)).set(float(channel.water_level))
+
+    @staticmethod
+    def start():
+        start_http_server(8000)
+
+
 def main():
     def handle_button(pin):
         index = BUTTONS.index(pin)
@@ -1037,6 +1079,8 @@ def main():
         Channel(3, 3, 3),
     ]
 
+    
+        
     alarm = Alarm(image)
 
     config = Config()
@@ -1052,6 +1096,7 @@ def main():
 
     for channel in channels:
         channel.update_from_yml(config.get_channel(channel.channel))
+        RemoteMonitoring.add_channel(channel)
 
     alarm.update_from_yml(config.get_general())
 
@@ -1115,6 +1160,8 @@ Low Light Value {:.2f}
         ]
     )
 
+    RemoteMonitoring.start()
+        
     while True:
         for channel in channels:
             config.set_channel(channel.channel, channel)
@@ -1143,7 +1190,7 @@ Low Light Value {:.2f}
             }
         )
 
-        config.save()
+        # config.save()
 
         time.sleep(1.0 / FPS)
 
