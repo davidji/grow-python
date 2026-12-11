@@ -19,7 +19,7 @@ from grow import Piezo
 from grow.moisture import Moisture
 from grow.pump import Pump
 
-FPS = 10
+FPS = 1
 
 BUTTONS = [5, 6, 16, 24]
 LABELS = ["A", "B", "X", "Y"]
